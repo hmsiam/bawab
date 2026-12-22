@@ -1,0 +1,185 @@
+import { isEgyptianMobile, latinDigits, toE164 } from './phone';
+import { LINES } from './script';
+import { serviceById } from './services';
+import type { Action, CallState, Context, Expected, Heard, LedgerRow, Turn } from './types';
+
+/**
+ * Who gets through. The operator diverts every missed call, contacts included,
+ * so contacts are refused here and the caller just hears an unanswered phone.
+ */
+export function screen(
+  from: string,
+  opts: { onDuty: boolean; contacts: Set<string>; blocked: Set<string> },
+): 'answer' | 'refuse' {
+  if (!opts.onDuty) return 'refuse';
+  const n = toE164(from);
+  if (n && (opts.contacts.has(n) || opts.blocked.has(n))) return 'refuse';
+  return 'answer';
+}
+
+const MAX_FAILED_PROOFS = 2;
+
+export function startCall(from: string): Turn {
+  return {
+    state: {
+      from: toE164(from),
+      lang: 'ar',
+      stage: 'greet',
+      kind: null,
+      failedProofs: 0,
+      pinSent: false,
+      rang: false,
+      urgent: false,
+      outcome: 'message',
+      heard: [],
+    },
+    say: LINES.greet.ar + '\n' + LINES.greet.en,
+    actions: [],
+  };
+}
+
+const alnum = (s: string) => latinDigits(s).replace(/[^0-9]/g, '');
+
+/** Full order number, or its last 4+ digits, or the exact cash amount. */
+export function proves(e: Expected, numbers: string[]): boolean {
+  // Someone reading out a list of numbers is guessing.
+  if (numbers.length === 0 || numbers.length > 2) return false;
+  const ref = e.ref ? alnum(e.ref) : '';
+  return numbers.some((n) => {
+    const digits = alnum(n);
+    if (ref.length >= 3 && digits === ref) return true;
+    if (ref.length > 4 && digits.length >= 4 && ref.endsWith(digits)) return true;
+    return e.amount !== undefined && Number(n.replace(',', '')) === e.amount;
+  });
+}
+
+/** One caller sentence in, one Bawab sentence out, plus what the phone must do. */
+export function step(prev: CallState, text: string, heard: Heard, ctx: Context): Turn {
+  const s: CallState = {
+    ...prev,
+    lang: heard.lang,
+    heard: [...prev.heard, text.trim()],
+    urgent: prev.urgent || heard.urgent,
+  };
+  const line = (k: keyof typeof LINES) => LINES[k][s.lang];
+  const turn = (say: string, actions: Action[] = []): Turn => ({ state: s, say, actions });
+  const finish = (say: string): Turn => {
+    s.stage = 'done';
+    return turn(say, [{ type: 'end_call' }]);
+  };
+  if (prev.stage === 'done') return { state: prev, say: '', actions: [] };
+
+  if (heard.asksIfHuman && !heard.kind) return turn(line('human'));
+
+  const kind = s.kind === 'delivery' ? 'delivery' : (heard.kind ?? s.kind);
+  if (kind === 'broker') {
+    s.kind = 'broker';
+    s.outcome = 'declined';
+    return finish(line('broker'));
+  }
+  if (kind === 'delivery') {
+    s.kind = 'delivery';
+    return delivery();
+  }
+
+  // Everyone else leaves a message.
+  s.kind = 'message';
+  if (prev.stage === 'message' || heard.goodbye) return finish(line('messageTaken'));
+  s.stage = 'message';
+  return turn(line('askMessage'));
+
+  function delivery(): Turn {
+    const cleared = ctx.expected.find((e) => e.id === s.expected);
+    if (cleared) return afterClearance(cleared, false);
+
+    if (s.stage === 'message') return finish(line('messageTaken'));
+    // A new company name restarts nothing: failed attempts still count.
+    if (heard.service) s.service = heard.service;
+    if (!s.service) {
+      if (s.stage === 'need_service') return unverified();
+      s.stage = 'need_service';
+      return turn(line('askService'));
+    }
+
+    const candidates = ctx.expected.filter((e) => e.service === s.service);
+    const match = candidates.find((e) => proves(e, heard.numbers));
+    if (match) {
+      s.expected = match.id;
+      s.stage = 'cleared';
+      return afterClearance(match, true);
+    }
+    // A courier we really are waiting for may ring the owner, but never gets the pin unproven.
+    if (heard.needsHelp && candidates.length > 0) return ring();
+    if (s.stage === 'need_proof') {
+      s.failedProofs++;
+      if (s.failedProofs >= MAX_FAILED_PROOFS) return unverified();
+      return turn(line('proofFailed'));
+    }
+    if (heard.numbers.length > 0) s.failedProofs++;
+    s.stage = 'need_proof';
+    // Same question whether or not an order exists, so callers learn nothing.
+    return turn(line('askProof'));
+  }
+
+  function afterClearance(e: Expected, justCleared: boolean): Turn {
+    if (heard.needsHelp) return ring();
+    if (heard.goodbye) return finish(line('bye'));
+    if (s.pinSent) return finish(line('bye'));
+    if (justCleared && !heard.asksLocation) {
+      s.outcome = 'message';
+      return turn(line('confirmed'));
+    }
+    if (!heard.asksLocation && refuses(text)) return finish(line('bye'));
+    const pin = ctx.pins.find((p) => p.id === e.pin);
+    if (!pin || !s.from || !isEgyptianMobile(s.from)) return ring('pinImpossible');
+    s.pinSent = true;
+    s.outcome = 'pin_sent';
+    return turn(line('pinSent'), [{ type: 'send_pin', pin: pin.id, expected: e.id, to: s.from }]);
+  }
+
+  function ring(say: 'ringing' | 'pinImpossible' = 'ringing'): Turn {
+    s.rang = true;
+    s.outcome = 'rang_you';
+    s.stage = 'done';
+    const name = serviceById(s.service)?.name ?? 'Delivery';
+    return turn(line(say), [{ type: 'ring_owner', reason: `${name}: ${text.trim()}` }]);
+  }
+
+  function unverified(): Turn {
+    s.outcome = 'unverified';
+    return finish(line('unverified'));
+  }
+}
+
+const refuses = (t: string) => /^\s*(no\b|nope|لا(?![\u0621-\u064a])|مش محتاج|شكر)/i.test(t);
+
+const WHO = { broker: 'Real estate broker', delivery: 'Delivery driver', message: 'Unknown caller' };
+
+export function toLedger(s: CallState, id: string, at: number, test: boolean): LedgerRow {
+  const service = serviceById(s.service)?.name;
+  const last = s.heard.filter(Boolean).slice(-2).join(' · ');
+  const wants =
+    s.outcome === 'declined'
+      ? 'Pitching property. Told not interested.'
+      : s.outcome === 'pin_sent'
+        ? 'Order confirmed. Location sent.'
+        : s.outcome === 'unverified'
+          ? "Asked about a delivery I couldn't confirm. No address given."
+          : s.outcome === 'rang_you'
+            ? `Needs help: ${s.heard.at(-1)}`
+            : s.expected
+              ? 'Order confirmed. No location needed.'
+              : last || 'Hung up without saying anything.';
+  return {
+    id,
+    at,
+    number: s.from,
+    who: s.kind ? WHO[s.kind] : 'Unknown caller',
+    wants,
+    service: service ?? (s.kind === 'broker' ? 'Real estate' : 'None'),
+    outcome: s.outcome,
+    urgent: s.urgent,
+    status: s.outcome === 'declined' || s.outcome === 'pin_sent' ? 'done' : 'open',
+    test,
+  };
+}

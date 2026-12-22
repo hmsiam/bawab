@@ -188,6 +188,10 @@ describe('hidden caller number', () => {
     const r = go(['السلام عليكم', 'انا احمد من البنك', '02 2345 6789', 'مظبوط']);
     expect(toLedger(r.state, '1', 0, false)).toMatchObject({ outcome: 'message', number: '+20223456789' });
   });
+  it('keeps digits and yes/no out of the summary', () => {
+    const r = go(['السلام عليكم', 'انا احمد من البنك', '02 2345 6789', 'مظبوط']);
+    expect(toLedger(r.state, '1', 0, false).wants).toBe('السلام عليكم · انا احمد من البنك');
+  });
   it('accepts a refusal', () => {
     const r = go(['Hello', 'This is Omar', 'no thanks']);
     expect(r.actions).toEqual(['end_call']);

@@ -155,6 +155,7 @@ export function step(prev: CallState, text: string, heard: Heard, ctx: Context):
 
   function ring(say: 'ringing' | 'pinImpossible' = 'ringing'): Turn {
     s.rang = true;
+    if (s.heard.at(-1) !== text.trim()) s.heard = [...s.heard, text.trim()];
     s.outcome = 'rang_you';
     s.stage = 'done';
     const name = serviceById(s.service)?.name ?? 'Delivery';
@@ -180,6 +181,8 @@ export function step(prev: CallState, text: string, heard: Heard, ctx: Context):
   }
 
   function collectNumber(): Turn {
+    // Digits and yes/no are not what the caller wanted, so they stay out of the summary.
+    s.heard = prev.heard;
     const forPin = s.numberFor === 'pin';
     if (!forPin && heard.kind === 'broker') {
       s.kind = 'broker';
@@ -210,6 +213,17 @@ export function step(prev: CallState, text: string, heard: Heard, ctx: Context):
     if (s.failedNumbers >= MAX_FAILED_NUMBERS) return forPin ? ring('pinImpossible') : finish(line('noNumber'));
     return turn(line('numberUnclear'));
   }
+}
+
+/** The message could not be sent after all: never claim it was, ring the owner instead. */
+export function pinFailed(state: CallState): Turn {
+  const s: CallState = { ...state, stage: 'done', pinSent: false, rang: true, outcome: 'rang_you' };
+  const name = serviceById(s.service)?.name ?? 'Delivery';
+  return {
+    state: { ...s, heard: [...s.heard, 'the location could not be sent'] },
+    say: LINES.pinImpossible[s.lang],
+    actions: [{ type: 'ring_owner', reason: `${name}: the location could not be sent` }],
+  };
 }
 
 const refuses = (t: string) => /^\s*(no\b|nope|لا(?![\u0621-\u064a])|مش محتاج|شكر)/i.test(t);

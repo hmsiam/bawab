@@ -10,7 +10,8 @@ A phone doorman for Egypt. It answers unknown callers in Egyptian Arabic or Engl
 
 ## Status
 Working: ledger, expected deliveries, saved pins, text test calls, call rules.
-Not built: phone line, live voice, message sending, contact sync, app integrations, accounts, Arabic interface.
+Working with simulated calls: the call server in `server/`, see its README.
+Not built: phone line, live voice, message sending, connecting the app to the server, app integrations, sign-up, Arabic interface.
 
 ## Layout
 - `src/core/agent.ts`: the rules. Pure functions, no network, shared with the future call server.

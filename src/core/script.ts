@@ -12,7 +12,7 @@ export const LINES = {
     en: "No, I'm not a person, I'm an automated assistant. I can hear you fine and I'll pass everything on. Go ahead.",
   },
   broker: {
-    ar: 'شكراً لاتصال حضرتك. إحنا مش بنبيع ولا بنشتري، ومش مهتمين خالص. ياريت نشيل الرقم من عندكم. يومك سعيد!',
+    ar: 'شكراً لاتصال حضرتك. إحنا مش بنبيع ولا بنشتري، ومش مهتمين خالص. ياريت تشيلوا الرقم من عندكم. يومك سعيد!',
     en: "Thanks for calling. We're not selling, not buying, and not interested at all. Please take this number off your list. Have a good day!",
   },
   askService: {
@@ -32,8 +32,8 @@ export const LINES = {
     en: "Sorry, I can't confirm this order, so I can't share the address. I'll let the owner know right away and they'll get back to you.",
   },
   confirmed: {
-    ar: 'مظبوط، الأوردر متأكد. تحب أبعت لك اللوكيشن على رقمك ده؟ ولو فيه أي مشكلة قول لي.',
-    en: "That's right, the order is confirmed. Shall I send the location to this number? And tell me if there's any problem.",
+    ar: 'مظبوط، الأوردر متأكد. تحب أبعت لك اللوكيشن؟ ولو فيه أي مشكلة قول لي.',
+    en: "That's right, the order is confirmed. Shall I send you the location? And tell me if there's any problem.",
   },
   pinSent: {
     ar: 'بعت لحضرتك اللوكيشن على رقمك. لو احتجت أي مساعدة قول لي وأنا أرن على صاحب الأوردر.',

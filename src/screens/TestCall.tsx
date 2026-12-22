@@ -7,6 +7,9 @@ import { newId, useStore } from '../store';
 import { Button, Chip, Field, H, isArabic, k, T } from '../ui/kit';
 import { C, F } from '../ui/theme';
 
+// Right-to-left text would show "010 1234 5678" with its groups reversed.
+const keepNumberOrder = (s: string) => s.replace(/\d+(?: \d+)+/g, '\u2066$&\u2069');
+
 type Bubble = { who: 'caller' | 'bawab' | 'event'; text: string };
 const DEMO: Context = {
   pins: [{ id: 'demo', label: 'Home', address: '', url: '' }],
@@ -95,7 +98,7 @@ export function TestCall({ onLedger }: { onLedger: () => void }) {
               backgroundColor: b.who === 'caller' ? C.seam : C.orange,
             }}>
               {b.text.split('\n').map((l, j) => (
-                <T key={j} style={{ color: b.who === 'caller' ? C.bone : C.ink, writingDirection: isArabic(l) ? 'rtl' : 'ltr', textAlign: isArabic(l) ? 'right' : 'left' }}>{l}</T>
+                <T key={j} style={{ color: b.who === 'caller' ? C.bone : C.ink, writingDirection: isArabic(l) ? 'rtl' : 'ltr', textAlign: isArabic(l) ? 'right' : 'left' }}>{keepNumberOrder(l)}</T>
               ))}
             </View>
           ))}

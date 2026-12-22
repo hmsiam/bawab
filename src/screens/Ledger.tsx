@@ -103,7 +103,7 @@ export function Ledger({ onTry }: { onTry: () => void }) {
                     <H accessibilityRole="text" style={{ fontSize: 24, lineHeight: 28, flexShrink: 1 }}>{r.who}</H>
                     <T style={k.hint}>{when(r.at)}</T>
                   </View>
-                  <T selectable style={{ color: C.chrome }}>{r.number ?? 'Number withheld'}</T>
+                  <T selectable style={{ color: C.chrome }}>{r.number ? (r.numberClaimed ? `${r.number}, given by the caller` : r.number) : 'No number given'}</T>
                   <T>{r.wants}</T>
                   <View style={[k.row, { marginTop: 4, columnGap: 14 }]}>
                     <T style={s.tag}>{r.service === 'None' ? 'No service' : r.service}</T>
@@ -120,7 +120,7 @@ export function Ledger({ onTry }: { onTry: () => void }) {
                         Linking.openURL(`tel:${r.number}`).catch(() => setDialError(`Couldn't open the dialler. Call ${r.number} by hand.`))} />
                     ) : null}
                     <Button label={r.status === 'open' ? 'Mark done' : 'Reopen'} onPress={() => patch(r.id, { status: r.status === 'open' ? 'done' : 'open' })} />
-                    {r.number ? <Button kind="danger" label={blocked ? 'Unblock' : 'Block'} onPress={() => toggleBlock(r.number!)} /> : null}
+                    {r.number && !r.numberClaimed ? <Button kind="danger" label={blocked ? 'Unblock' : 'Block'} onPress={() => toggleBlock(r.number!)} /> : null}
                     <Button label="Delete" onPress={() => set((d) => ({ ...d, ledger: d.ledger.filter((x) => x.id !== r.id) }))} />
                     {dialError ? <T style={{ color: C.red }}>{dialError}</T> : null}
                   </View>

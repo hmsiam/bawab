@@ -1,4 +1,4 @@
-import { latinDigits } from './phone';
+import { latinDigits, spokenPhone } from './phone';
 import { SERVICES } from './services';
 import type { Heard, Lang } from './types';
 
@@ -7,7 +7,9 @@ import type { Heard, Lang } from './types';
  * produces the same `Heard` shape; the rules in `agent.ts` stay in charge.
  */
 export function listen(text: string, previous: Lang = 'ar'): Heard {
-  const t = latinDigits(text)
+  const spoken = spokenPhone(text);
+  // Phone digits must never count as an order number.
+  const t = latinDigits(spoken?.rest ?? text)
     .replace(/[\u064b-\u0652\u0640]/g, '') // vowel marks, tatweel
     .replace(/[أإآ]/g, 'ا')
     .replace(/ى/g, 'ي')
@@ -40,6 +42,9 @@ export function listen(text: string, previous: Lang = 'ar'): Heard {
     needsHelp,
     urgent: has(/urgent|emergency|hospital|accident|ضروري|طارئ|طوارئ|مستشفي|حادث/),
     asksIfHuman: has(/human|robot|real person|are you (a |an )?(ai|bot|machine)|انت مين|مين معايا|روبوت|بني ادم|انسان|حقيقي/),
+    phone: spoken?.phone,
+    yes: has(/\b(yes|yeah|yep|correct|right|ok|okay|sure)\b|(?<![ء-ي])(ايوه|ايوة|اه|تمام|صح|مظبوط|اكيد|ماشي|نعم)(?![ء-ي])/),
+    no: has(/\b(no|nope|not|wrong|incorrect)\b|(?<![ء-ي])(لا|لاء|مش|غلط)(?![ء-ي])/),
     goodbye: has(/\bbye\b|goodbye|that'?s all|مع السلام[ةه]|خلاص كد[ةه]|سلام$/),
   };
 }

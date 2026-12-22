@@ -109,8 +109,6 @@ describe('deliveries', () => {
     expect(play(['انا من طلبات ومش لاقي العمارة']).actions).toEqual(['ring_owner']);
   });
   it('rings instead of failing silently when the pin cannot be texted', () => {
-    expect(play(['Talabat 88412 location'], '0223456789').actions).toEqual(['ring_owner']);
-    expect(play(['Talabat 88412 location'], 'Private').actions).toEqual(['ring_owner']);
     expect(play(['Talabat 88412 location'], undefined, { ...ctx, pins: [] }).actions).toEqual(['ring_owner']);
   });
   it('accepts a polite no', () => {
@@ -141,6 +139,70 @@ describe('the address is protected', () => {
     const all = play(['Talabat', '11111', '22222']).said.join(' ');
     expect(all).not.toMatch(/88412|245/);
   });
+});
+
+describe('hidden caller number', () => {
+  const OWN = '01055555555';
+  const go = (lines: string[], from = 'Private') => play(lines, from);
+  it('treats the diverting phone’s own number as hidden', () => {
+    expect(startCall(OWN, '+20 105 555 5555').state.from).toBeNull();
+    expect(startCall('01012345678', OWN).state.from).toBe('+201012345678');
+  });
+  it('asks, reads back, then sends the pin', () => {
+    const r = go(['طلبات 88412 ابعت اللوكيشن', '٠١٠ ١٢٣٤ ٥٦٧٨', 'ايوه صح']);
+    expect(r.said[2]).toContain('010 1234 5678');
+    expect(r.raw).toEqual([{ type: 'send_pin', pin: 'home', expected: 'a', to: '+201012345678' }]);
+  });
+  it('sends nothing before the caller confirms', () => {
+    expect(go(['Talabat 88412 location', '01012345678']).actions).toEqual([]);
+    expect(go(['Talabat 88412 location', '01012345678', 'no, wrong']).actions).toEqual([]);
+    expect(go(['Talabat 88412 location', '01012345678', 'مش صح']).actions).toEqual([]);
+  });
+  it('uses the corrected number', () => {
+    const r = go(['Talabat 88412 location', '01012345678', 'no, 01112345678', 'yes']);
+    expect(r.raw).toMatchObject([{ to: '+201112345678' }]);
+  });
+  it('reads back a number offered early instead of asking again', () => {
+    expect(go(['Talabat 88412 location, my mobile is 010 1234 5678']).last).toContain('010 1234 5678');
+  });
+  it('a phone number never proves an order', () => {
+    const c = { ...ctx, expected: [{ id: 'z', service: 'talabat', ref: '99995678', pin: 'home' }] };
+    expect(play(['Talabat location', '010 1234 5678', 'yes', 'location'], 'Private', c).actions).not.toContain('send_pin');
+  });
+  it('giving a number does not get an unproven caller the pin', () => {
+    const r = go(['Talabat location', '11111', '22222', '01012345678', 'yes', 'location']);
+    expect(r.actions).toEqual(['end_call']);
+    expect(toLedger(r.state, '1', 0, false)).toMatchObject({ outcome: 'unverified', number: '+201012345678', numberClaimed: true });
+  });
+  it('a landline caller is asked for a mobile', () => {
+    expect(go(['Talabat 88412 location', '01012345678', 'yes'], '0223456789').actions).toEqual(['send_pin']);
+    expect(go(['Talabat 88412 location', '02 2345 6789', 'yes']).actions).not.toContain('send_pin');
+  });
+  it('does not offer to text a landline given early', () => {
+    expect(go(['Talabat 88412 location, call me on 02 2345 6789']).last).toContain('Which mobile');
+  });
+  it('rings the owner when a proven driver’s number stays unclear', () => {
+    expect(go(['Talabat 88412 location', 'umm', 'what']).actions).toEqual(['ring_owner']);
+  });
+  it('takes a callback number for messages, landlines included', () => {
+    const r = go(['السلام عليكم', 'انا احمد من البنك', '02 2345 6789', 'مظبوط']);
+    expect(toLedger(r.state, '1', 0, false)).toMatchObject({ outcome: 'message', number: '+20223456789' });
+  });
+  it('accepts a refusal', () => {
+    const r = go(['Hello', 'This is Omar', 'no thanks']);
+    expect(r.actions).toEqual(['end_call']);
+    expect(toLedger(r.state, '1', 0, false).number).toBeNull();
+  });
+  it('never asks brokers for a number', () => {
+    expect(go(['عندنا كمبوند جديد']).actions).toEqual(['end_call']);
+  });
+  it('does not ask when the network shows the number', () => {
+    expect(play(['Hello', 'This is Omar']).actions).toEqual(['end_call']);
+  });
+});
+
+it('a driver who says hello first is still a driver', () => {
+  expect(play(['الو', 'معايا اوردر من طلبات', '88412', 'ابعت اللوكيشن']).actions).toEqual(['send_pin']);
 });
 
 describe('proves', () => {

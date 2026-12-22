@@ -22,3 +22,20 @@ export function toE164(raw: string): string | null {
 export function isEgyptianMobile(e164: string | null): boolean {
   return !!e164 && /^\+201[0125]\d{8}$/.test(e164);
 }
+
+const MOBILE = /(?<!\d)(?:(?:\+|00)?20[\s-]*0?|0)1[0125](?:[\s-]*\d){8}(?![\s-]*\d)/;
+const LANDLINE = /(?<!\d)0[2-9](?:[\s-]*\d){7,8}(?![\s-]*\d)/;
+
+/** Finds an Egyptian number in speech, where digits often arrive in groups: "010 1234 5678". */
+export function spokenPhone(text: string): { phone: string; rest: string } | null {
+  const t = latinDigits(text);
+  const m = MOBILE.exec(t) ?? LANDLINE.exec(t);
+  const phone = m && toE164(m[0]);
+  return m && phone ? { phone, rest: t.replace(m[0], ' ') } : null;
+}
+
+/** Grouped so it can be read back clearly: 010 1234 5678. */
+export function readable(e164: string): string {
+  const local = e164.replace(/^\+20/, '0');
+  return isEgyptianMobile(e164) ? `${local.slice(0, 3)} ${local.slice(3, 7)} ${local.slice(7)}` : local;
+}

@@ -20,11 +20,13 @@ Not built: phone line, live voice, message sending, contact sync, app integratio
 
 ## Rules that must not change
 1. The first sentence says it is an automated AI assistant.
-2. Contacts are never answered.
-3. A pin is sent only after the right company plus the right order number or cash amount, only to the calling Egyptian mobile, and Bawab never reveals what it expects.
+2. Contacts are never answered when the network shows their number. When it is hidden they cannot be recognised.
+3. A pin is sent only after the right company plus the right order number or cash amount, only to the calling Egyptian mobile or, when that is hidden, a mobile the proven caller gave and confirmed, and Bawab never reveals what it expects.
 4. No call audio is stored.
 
 ## Planned call path
 iPhone Focus (Contacts Only) -> operator diverts unanswered calls -> Egyptian number -> call server (`screen`, then voice + model + `step`) -> ledger, SMS or WhatsApp pin, or ring the owner.
 
-Unproven: whether each operator diverts Focus-silenced calls, how fast, and at what cost; and who can supply the +20 number.
+Tested by hand on one Vodafone Egypt iPhone: a Focus-silenced call was diverted, but the receiving phone showed the diverting number, not the caller's. So Bawab asks for a number when it is hidden.
+
+Unproven: whether a SIP trunk carries the original caller's number, other operators, divert delay and cost, and who can supply the +20 number.

@@ -27,6 +27,10 @@ export type Heard = {
   urgent: boolean;
   asksIfHuman: boolean;
   goodbye: boolean;
+  yes: boolean;
+  no: boolean;
+  /** A phone number the caller said, kept out of `numbers`. */
+  phone?: string;
 };
 
 export type Action =
@@ -37,9 +41,17 @@ export type Action =
 export type Outcome = 'declined' | 'pin_sent' | 'rang_you' | 'message' | 'unverified';
 
 export type CallState = {
+  /** Number shown by the network. Null when hidden or replaced by the diverting phone's own. */
   from: string | null;
+  /** Number the caller said and confirmed. Not proof of who they are. */
+  claimed?: string;
+  /** Said but not confirmed yet. */
+  pending?: string;
+  /** Why we are asking for a number. */
+  numberFor?: 'pin' | 'callback';
+  failedNumbers: number;
   lang: Lang;
-  stage: 'greet' | 'need_service' | 'need_proof' | 'cleared' | 'message' | 'done';
+  stage: 'greet' | 'need_service' | 'need_proof' | 'cleared' | 'message' | 'need_number' | 'confirm_number' | 'done';
   kind: Kind | null;
   service?: string;
   expected?: string;
@@ -59,6 +71,8 @@ export type LedgerRow = {
   id: string;
   at: number;
   number: string | null;
+  /** True when the caller gave the number themselves. */
+  numberClaimed?: boolean;
   who: string;
   wants: string;
   service: string;

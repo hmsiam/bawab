@@ -1,5 +1,5 @@
-import { isEgyptianMobile, latinDigits, toE164 } from './phone';
-import { LINES } from './script';
+import { isEgyptianMobile, latinDigits, readable, toE164 } from './phone';
+import { confirmNumber, LINES } from './script';
 import { serviceById } from './services';
 import type { Action, CallState, Context, Expected, Heard, LedgerRow, Turn } from './types';
 
@@ -18,11 +18,18 @@ export function screen(
 }
 
 const MAX_FAILED_PROOFS = 2;
+const MAX_FAILED_NUMBERS = 2;
 
-export function startCall(from: string): Turn {
+/**
+ * Some operators replace the caller's number with the diverting phone's own.
+ * That is the owner, not the caller, so it counts as hidden.
+ */
+export function startCall(from: string, owner?: string): Turn {
+  const shown = toE164(from);
   return {
     state: {
-      from: toE164(from),
+      from: shown && shown !== toE164(owner ?? '') ? shown : null,
+      failedNumbers: 0,
       lang: 'ar',
       stage: 'greet',
       kind: null,
@@ -71,6 +78,9 @@ export function step(prev: CallState, text: string, heard: Heard, ctx: Context):
 
   if (heard.asksIfHuman && !heard.kind) return turn(line('human'));
 
+  if (!s.from && heard.phone) s.pending = heard.phone;
+  if (prev.stage === 'need_number' || prev.stage === 'confirm_number') return collectNumber();
+
   const kind = s.kind === 'delivery' ? 'delivery' : (heard.kind ?? s.kind);
   if (kind === 'broker') {
     s.kind = 'broker';
@@ -84,7 +94,8 @@ export function step(prev: CallState, text: string, heard: Heard, ctx: Context):
 
   // Everyone else leaves a message.
   s.kind = 'message';
-  if (prev.stage === 'message' || heard.goodbye) return finish(line('messageTaken'));
+  if (heard.goodbye) return finish(line('messageTaken'));
+  if (prev.stage === 'message') return s.from ? finish(line('messageTaken')) : askNumber('callback', 'askCallback');
   s.stage = 'message';
   return turn(line('askMessage'));
 
@@ -92,7 +103,6 @@ export function step(prev: CallState, text: string, heard: Heard, ctx: Context):
     const cleared = ctx.expected.find((e) => e.id === s.expected);
     if (cleared) return afterClearance(cleared, false);
 
-    if (s.stage === 'message') return finish(line('messageTaken'));
     // A new company name restarts nothing: failed attempts still count.
     if (heard.service) s.service = heard.service;
     if (!s.service) {
@@ -130,11 +140,17 @@ export function step(prev: CallState, text: string, heard: Heard, ctx: Context):
       return turn(line('confirmed'));
     }
     if (!heard.asksLocation && refuses(text)) return finish(line('bye'));
+    return sendPin(e);
+  }
+
+  function sendPin(e: Expected): Turn {
     const pin = ctx.pins.find((p) => p.id === e.pin);
-    if (!pin || !s.from || !isEgyptianMobile(s.from)) return ring('pinImpossible');
+    if (!pin) return ring('pinImpossible');
+    const to = s.claimed ?? s.from;
+    if (!to || !isEgyptianMobile(to)) return askNumber('pin', 'askMobile');
     s.pinSent = true;
     s.outcome = 'pin_sent';
-    return turn(line('pinSent'), [{ type: 'send_pin', pin: pin.id, expected: e.id, to: s.from }]);
+    return turn(line('pinSent'), [{ type: 'send_pin', pin: pin.id, expected: e.id, to }]);
   }
 
   function ring(say: 'ringing' | 'pinImpossible' = 'ringing'): Turn {
@@ -147,7 +163,52 @@ export function step(prev: CallState, text: string, heard: Heard, ctx: Context):
 
   function unverified(): Turn {
     s.outcome = 'unverified';
-    return finish(line('unverified'));
+    return s.from ? finish(line('unverified')) : askNumber('callback', 'unverifiedAsk');
+  }
+
+  function askNumber(why: 'pin' | 'callback', ask: keyof typeof LINES): Turn {
+    s.numberFor = why;
+    if (s.pending && (why === 'callback' || isEgyptianMobile(s.pending))) return readBack(s.pending);
+    s.stage = 'need_number';
+    return turn(line(ask));
+  }
+
+  function readBack(n: string): Turn {
+    s.stage = 'confirm_number';
+    s.pending = n;
+    return turn(confirmNumber(s.lang, readable(n)));
+  }
+
+  function collectNumber(): Turn {
+    const forPin = s.numberFor === 'pin';
+    if (!forPin && heard.kind === 'broker') {
+      s.kind = 'broker';
+      s.outcome = 'declined';
+      return finish(line('broker'));
+    }
+    // A landline can take a call back but not a pin.
+    const heardUsable = !!heard.phone && (!forPin || isEgyptianMobile(heard.phone));
+    if (heardUsable && heard.phone !== prev.pending) return readBack(heard.phone!);
+    if (prev.stage === 'confirm_number' && prev.pending && (heard.yes || heard.phone === prev.pending) && !heard.no) {
+      const usable = !forPin || isEgyptianMobile(prev.pending);
+      if (usable) {
+        s.claimed = prev.pending;
+        s.pending = undefined;
+        if (!forPin) return finish(line('messageTaken'));
+        s.stage = 'cleared';
+        const e = ctx.expected.find((x) => x.id === s.expected);
+        return e ? sendPin(e) : ring('pinImpossible');
+      }
+    }
+    if (forPin && heard.needsHelp && !(prev.stage === 'confirm_number' && heard.no)) return ring();
+    if (heard.goodbye || (prev.stage === 'need_number' && heard.no && !heard.phone)) {
+      return forPin ? finish(line('bye')) : finish(line('noNumber'));
+    }
+    s.pending = undefined;
+    s.stage = 'need_number';
+    s.failedNumbers++;
+    if (s.failedNumbers >= MAX_FAILED_NUMBERS) return forPin ? ring('pinImpossible') : finish(line('noNumber'));
+    return turn(line('numberUnclear'));
   }
 }
 
@@ -173,7 +234,8 @@ export function toLedger(s: CallState, id: string, at: number, test: boolean): L
   return {
     id,
     at,
-    number: s.from,
+    number: s.from ?? s.claimed ?? null,
+    numberClaimed: !s.from && !!s.claimed,
     who: s.kind ? WHO[s.kind] : 'Unknown caller',
     wants,
     service: service ?? (s.kind === 'broker' ? 'Real estate' : 'None'),

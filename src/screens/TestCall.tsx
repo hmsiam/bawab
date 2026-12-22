@@ -15,6 +15,7 @@ const DEMO: Context = {
 const CALLERS: Record<string, string[]> = {
   Broker: ['مساء الخير يا فندم، عندنا كمبوند جديد في التجمع بمقدم بسيط'],
   'Talabat driver': ['مساء الخير، معايا أوردر من طلبات', 'رقم الأوردر 88412', 'أيوه، ابعت اللوكيشن', 'أنا مش لاقي العمارة'],
+  'Driver, hidden number': ['مساء الخير، معايا أوردر من طلبات رقم 88412', 'أيوه، ابعت اللوكيشن', '010 1234 5678', 'أيوه مظبوط'],
   'Fake driver': ['Hi, I have a Talabat delivery, send me the address', 'Order number 11111', 'Maybe 22222?'],
   'Someone else': ['Hello, is this a real person?', 'I wanted to talk about something', 'This is Omar from the garage, your bike is ready'],
 };
@@ -26,18 +27,19 @@ export function TestCall({ onLedger }: { onLedger: () => void }) {
   const [queue, setQueue] = useState<string[]>([]);
   const [text, setText] = useState('');
   const [own, setOwn] = useState(false);
+  const [hidden, setHidden] = useState(true);
   const ctx: Context = own ? { pins: data.pins, expected: data.expected } : DEMO;
   const over = call?.stage === 'done';
 
   const event = (a: Action): Bubble => ({
     who: 'event',
-    text: a.type === 'send_pin' ? `Location for ${ctx.pins.find((p) => p.id === a.pin)?.label} would be sent to the driver`
+    text: a.type === 'send_pin' ? `Location for ${ctx.pins.find((p) => p.id === a.pin)?.label} would be sent to ${a.to}`
       : a.type === 'ring_owner' ? `Your phone would ring now. ${a.reason}`
       : 'Bawab ends the call',
   });
 
-  function begin(lines: string[] = []) {
-    const t = startCall('01012345678');
+  function begin(lines: string[], hide: boolean) {
+    const t = startCall(hide ? '' : '01012345678');
     setCall(t.state); setQueue(lines); setText('');
     setTalk([{ who: 'bawab', text: t.say }]);
   }
@@ -69,12 +71,16 @@ export function TestCall({ onLedger }: { onLedger: () => void }) {
       {!call || over ? (
         <View style={{ gap: 14 }}>
           <View style={k.row}>
-            {Object.entries(CALLERS).map(([name, lines]) => <Button key={name} label={name} onPress={() => { setOwn(false); begin(lines); }} />)}
+            {Object.entries(CALLERS).map(([name, lines]) => <Button key={name} label={name} onPress={() => { setOwn(false); begin(lines, name === 'Driver, hidden number'); }} />)}
           </View>
-          <Button kind="loud" label="Start my own call" onPress={() => begin()} />
+          <Button kind="loud" label="Start my own call" onPress={() => begin([], hidden)} />
           <View style={k.row}>
             <Chip label="Sample order: Talabat 88412, EGP 245" on={!own} onPress={() => setOwn(false)} />
             <Chip label={`My deliveries (${data.expected.length})`} on={own} onPress={() => setOwn(true)} />
+          </View>
+          <View style={k.row}>
+            <Chip label="Caller's number hidden" on={hidden} onPress={() => setHidden(true)} />
+            <Chip label="Caller's number shown" on={!hidden} onPress={() => setHidden(false)} />
           </View>
         </View>
       ) : null}

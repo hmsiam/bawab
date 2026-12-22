@@ -55,5 +55,29 @@ export const LINES = {
     ar: 'تمام، وصلت الرسالة وهيكلم حضرتك في أقرب وقت. شكراً، مع السلامة!',
     en: "Got it, I'll pass that on and they'll call you as soon as they can. Thank you, goodbye!",
   },
+  askMobile: {
+    ar: 'تمام. ممكن تقول لي رقم الموبايل اللي أبعت عليه اللوكيشن؟',
+    en: "Sure. Which mobile number should I send the location to?",
+  },
+  askCallback: {
+    ar: 'تمام. رقم حضرتك مش ظاهر عندي، ممكن تقول لي الرقم اللي نكلمك عليه؟',
+    en: "Got it. I can't see your number. Which number should the owner call you back on?",
+  },
+  unverifiedAsk: {
+    ar: 'معلش، مش قادر أأكد الأوردر ده، فمش هقدر أبعت العنوان. قول لي رقم موبايلك وصاحب التليفون هيكلمك.',
+    en: "Sorry, I can't confirm this order, so I can't share the address. Tell me your mobile number and the owner will call you.",
+  },
+  numberUnclear: {
+    ar: 'معلش، الرقم مش واضح. ممكن تقوله تاني، رقم رقم؟',
+    en: "Sorry, I didn't get that number. Could you say it again, one digit at a time?",
+  },
+  noNumber: {
+    ar: 'ولا يهمك، هبلّغ صاحب التليفون باللي حضرتك قلته. مع السلامة!',
+    en: "No problem, I'll pass on what you told me. Goodbye!",
+  },
   bye: { ar: 'العفو يا فندم، مع السلامة!', en: "You're welcome. Goodbye!" },
 } satisfies Record<string, Line>;
+
+/** Read back before use: one misheard digit would send the pin to a stranger. */
+export const confirmNumber = (lang: Lang, number: string) =>
+  lang === 'ar' ? `الرقم ${number}، مظبوط كده؟` : `That's ${number}. Is that right?`;

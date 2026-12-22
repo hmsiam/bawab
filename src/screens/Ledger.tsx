@@ -1,8 +1,9 @@
 import * as Haptics from 'expo-haptics';
 import { useState } from 'react';
 import { Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
-import type { LedgerRow, Outcome } from '../core/types';
-import { useStore } from '../store';
+import { changeRow, dutyConfirmed } from '../core/sync';
+import type { Outcome } from '../core/types';
+import { newId, useStore } from '../store';
 import { Button, Chip, H, k, T } from '../ui/kit';
 import { C, F } from '../ui/theme';
 
@@ -24,7 +25,7 @@ export function when(at: number) {
 }
 
 export function Ledger({ onTry }: { onTry: () => void }) {
-  const { data, set } = useStore();
+  const { data, set, link } = useStore();
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>('Needs you');
   const [open, setOpen] = useState<string | null>(null);
   const [dialError, setDialError] = useState<string | null>(null);
@@ -38,8 +39,18 @@ export function Ledger({ onTry }: { onTry: () => void }) {
       : r.outcome === 'declined')
     .sort((a, b) => (filter === 'Needs you' ? Number(b.urgent) - Number(a.urgent) : 0) || b.at - a.at);
 
-  const patch = (id: string, p: Partial<LedgerRow>) =>
-    set((d) => ({ ...d, ledger: d.ledger.map((r) => (r.id === id ? { ...r, ...p } : r)) }));
+  const change = (id: string, what: 'open' | 'done' | 'delete') => set((d) => changeRow(d, id, what, newId()));
+
+  // Only promise what the server has accepted.
+  const sure = link.state === 'none' || dutyConfirmed(data);
+  const dutyNote =
+    link.state === 'none' ? (data.onDuty ? 'Practice only. No call server is connected.' : 'Every call rings you as usual.')
+    : link.state === 'signed_out' ? 'Not connected. Callers get whatever was set last.'
+    : !sure ? (link.state === 'ok' ? 'Telling the server.' : `Not applied yet. Callers still find Bawab ${data.onDuty ? 'off' : 'on'} duty.`)
+    : !data.onDuty ? 'Every call rings you as usual.'
+    : !data.line ? 'Ready, but no phone line is connected yet.'
+    : data.contactsShared ? 'Unknown callers get Bawab when you miss a call.'
+    : 'Bawab may answer your contacts too. Share their numbers in Setup.';
 
   function toggleDuty() {
     if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
@@ -62,7 +73,7 @@ export function Ledger({ onTry }: { onTry: () => void }) {
           <View style={{ flex: 1 }}>
             <H style={[s.dutyWord, data.onDuty && { color: C.ink }]}>{data.onDuty ? 'On duty' : 'Off duty'}</H>
             <T style={[{ fontFamily: F.strong }, data.onDuty && { color: C.ink }]}>
-              {data.onDuty ? 'Practice only. No phone line is connected yet.' : 'Every call rings you as usual.'}
+              {dutyNote}
             </T>
           </View>
           <View style={[s.track, data.onDuty && { borderColor: C.ink }]}>
@@ -72,6 +83,11 @@ export function Ledger({ onTry }: { onTry: () => void }) {
       </Pressable>
 
       <View style={k.page}>
+        {link.state === 'none' ? null : (
+          <T style={{ color: link.state === 'ok' ? C.chrome : C.yellow }}>
+            {link.state !== 'ok' ? link.message : link.at ? `Updated ${when(link.at)}` : 'Checking for calls'}
+          </T>
+        )}
         <View style={{ gap: 14 }}>
           <H>{waiting.length === 0 ? 'Nobody is waiting' : waiting.length === 1 ? '1 caller needs you' : `${waiting.length} callers need you`}</H>
           <View style={k.row}>
@@ -119,9 +135,9 @@ export function Ledger({ onTry }: { onTry: () => void }) {
                       <Button kind="loud" label="Call back" onPress={() =>
                         Linking.openURL(`tel:${r.number}`).catch(() => setDialError(`Couldn't open the dialler. Call ${r.number} by hand.`))} />
                     ) : null}
-                    <Button label={r.status === 'open' ? 'Mark done' : 'Reopen'} onPress={() => patch(r.id, { status: r.status === 'open' ? 'done' : 'open' })} />
+                    <Button label={r.status === 'open' ? 'Mark done' : 'Reopen'} onPress={() => change(r.id, r.status === 'open' ? 'done' : 'open')} />
                     {r.number && !r.numberClaimed ? <Button kind="danger" label={blocked ? 'Unblock' : 'Block'} onPress={() => toggleBlock(r.number!)} /> : null}
-                    <Button label="Delete" onPress={() => set((d) => ({ ...d, ledger: d.ledger.filter((x) => x.id !== r.id) }))} />
+                    <Button label="Delete" onPress={() => change(r.id, 'delete')} />
                     {dialError ? <T style={{ color: C.red }}>{dialError}</T> : null}
                   </View>
                 ) : null}

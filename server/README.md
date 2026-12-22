@@ -21,7 +21,7 @@ Retries are safe. If `divertedBy` is missing and `from` is a user's own number, 
 ## App side (`Authorization: Bearer` the user's token)
 `GET /v1/me`, `DELETE /v1/me`, `PUT /v1/me/settings`, `PUT /v1/me/contacts`, `GET /v1/me/ledger`, `PATCH` and `DELETE /v1/me/ledger/:id`.
 
-Users are created with `POST /v1/admin/users` and `ADMIN_TOKEN`. There is no check yet that a person owns the number, so do not open it to the public.
+Users are created with `POST /v1/admin/users` and `ADMIN_TOKEN`. The reply holds the access key to type into the app's Setup screen, shown once. There is no check yet that a person owns the number, so do not open it to the public.
 
 ## Understanding callers
 With `ANTHROPIC_API_KEY` set, a Claude model labels each sentence and writes the one-line summary. It is sent the caller's words and Bawab's previous line, never the orders or addresses. It cannot release an address: `agent.ts` decides. After 2.5 seconds or any failure, keywords take over. Without a key, keywords do everything. The default model requires 30-day data retention by the provider, which belongs in the privacy policy.

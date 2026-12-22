@@ -21,6 +21,7 @@ export function Expecting({ onSetup }: { onSetup: () => void }) {
     if (!digits && !money) return setError('Add the order number or the cash amount. Bawab needs one to check the driver.');
     if (ref.trim() && digits.length < 3) return setError('The order number needs at least 3 digits.');
     if (money && !(Number(money) > 0)) return setError('Enter the amount as a number, such as 245.');
+    if (Number(money) > 1_000_000) return setError('That amount is too large.');
     if (!pin) return setError('Add a delivery location in Setup first.');
     set((d) => ({
       ...d,
@@ -54,7 +55,7 @@ export function Expecting({ onSetup }: { onSetup: () => void }) {
 
       <Section title="Add a delivery">
         <View style={k.row}>{SERVICES.map((x) => <Chip key={x.id} label={x.name} on={x.id === service} onPress={() => setService(x.id)} />)}</View>
-        <Field label="Order or tracking number" value={ref} onChangeText={setRef} placeholder="88412" autoCorrect={false} />
+        <Field label="Order or tracking number" value={ref} onChangeText={setRef} placeholder="88412" maxLength={60} autoCorrect={false} />
         <Field label="Cash to collect (EGP)" value={amount} onChangeText={setAmount} placeholder="245" keyboardType="decimal-pad" />
         {data.pins.length > 0 ? (
           <>

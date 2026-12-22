@@ -41,7 +41,7 @@ async function body(req: IncomingMessage, limit: number): Promise<unknown> {
   try { return JSON.parse(Buffer.concat(parts).toString('utf8') || '{}'); } catch { throw new HttpError(400, 'Not valid JSON'); }
 }
 
-export function createApi(db: Db, calls: Calls, tokens: Tokens, log: (m: string) => void): Server {
+export function createApi(db: Db, calls: Calls, tokens: Tokens, log: (m: string) => void, line: string | null = null): Server {
   async function route(req: IncomingMessage): Promise<unknown> {
     const parts = new URL(req.url ?? '/', 'http://x').pathname.split('/').filter(Boolean).map((p) => {
       try { return decodeURIComponent(p); } catch { throw new HttpError(400, 'Bad address'); }
@@ -75,7 +75,7 @@ export function createApi(db: Db, calls: Calls, tokens: Tokens, log: (m: string)
       const user: User | null = token ? db.userByToken(token) : null;
       if (!user) throw new HttpError(401, 'Not allowed');
       switch (key(3)) {
-        case 'GET /v1/me': return { phone: user.phone, ...user.settings };
+        case 'GET /v1/me': return { phone: user.phone, line, ...user.settings };
         case 'DELETE /v1/me': db.removeUser(user.id); return { ok: true };
         case 'PUT /v1/me/settings': {
           const s = await read(SettingsBody, 1_000_000);
@@ -89,7 +89,7 @@ export function createApi(db: Db, calls: Calls, tokens: Tokens, log: (m: string)
           db.setContacts(user.id, valid);
           return { saved: valid.length, skipped: b.numbers.length - valid.length };
         }
-        case 'GET /v1/me/ledger': return { rows: db.ledger(user.id) };
+        case 'GET /v1/me/ledger': return { rows: db.ledger(user.id), line };
         case 'PATCH /v1/me/ledger':
           if (!db.setStatus(user.id, parts[3] ?? '', (await read(Status)).status)) throw new HttpError(404, 'No such call');
           return { ok: true };

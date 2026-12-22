@@ -27,7 +27,7 @@ const mind = process.env.ANTHROPIC_API_KEY
   ? claude(new Anthropic(), process.env.BAWAB_MODEL || 'claude-opus-5-6', log)
   : keywords;
 const calls = new Calls(db, mind, messenger);
-const server = createApi(db, calls, tokens, log);
+const server = createApi(db, calls, tokens, log, process.env.PHONE_LINE || null);
 const port = Number(process.env.PORT || 8080);
 
 const sweep = () => calls.sweep().catch((e: Error) => log(`sweep failed: ${e.message}`));

@@ -4,9 +4,9 @@ import { View } from 'react-native';
 import { newId, useStore } from '../store';
 import { Button, Field, H, k, Section, T } from '../ui/kit';
 import { C, F } from '../ui/theme';
+import { ServerSetup } from './Server';
 
 const PLANNED = [
-  ['Phone line', 'Needs an Egyptian number that can receive diverted calls'],
   ['Aramex, FedEx, DHL', 'Tracking accounts to apply for'],
   ['Talabat, Breadfast, Noon, Amazon', 'No direct link found yet. Add orders by hand, email reading comes next'],
   ['WhatsApp', 'Needs a WhatsApp Business account'],
@@ -27,7 +27,7 @@ export function Setup() {
 
   function addPin() {
     if (!label.trim()) return setError('Give the location a name, such as Home.');
-    if (!/^https:\/\/\S+$/.test(url.trim())) return setError('Paste the full map link. It starts with https://');
+    if (!/^https:\/\/[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(url.trim())) return setError('Paste the full map link. It starts with https://');
     set((d) => ({ ...d, pins: [...d.pins, { id: newId(), label: label.trim(), address: address.trim(), url: url.trim() }] }));
     setLabel(''); setAddress(''); setUrl(''); setError('');
   }
@@ -40,6 +40,8 @@ export function Setup() {
       <H>Setup</H>
       {saveFailed ? <T accessibilityRole="alert" style={{ color: C.red }}>Your changes aren't being saved on this device.</T> : null}
 
+      <ServerSetup />
+
       <Section title="Delivery locations">
         {data.pins.map((p) => (
           <View key={p.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -47,12 +49,15 @@ export function Setup() {
               <T style={{ fontFamily: F.strong }}>{p.label}</T>
               <T style={k.hint}>{p.address || p.url}</T>
             </View>
-            <Button kind="danger" label="Remove" onPress={() => set((d) => ({ ...d, pins: d.pins.filter((x) => x.id !== p.id) }))} />
+            <Button kind="danger" label="Remove" onPress={() =>
+              data.expected.some((e) => e.pin === p.id)
+                ? setError(`${p.label} is used by a delivery you expect. Remove that delivery first.`)
+                : (setError(''), set((d) => ({ ...d, pins: d.pins.filter((x) => x.id !== p.id) })))} />
           </View>
         ))}
-        <Field label="Name" value={label} onChangeText={setLabel} placeholder="Home" />
-        <Field label="Address and directions" value={address} onChangeText={setAddress} placeholder="Building, floor, landmark" />
-        <Field label="Map link" value={url} onChangeText={setUrl} placeholder="https://maps.app.goo.gl/..." autoCapitalize="none" autoCorrect={false} keyboardType="url"
+        <Field label="Name" value={label} onChangeText={setLabel} placeholder="Home" maxLength={60} />
+        <Field label="Address and directions" value={address} onChangeText={setAddress} placeholder="Building, floor, landmark" maxLength={300} />
+        <Field label="Map link" value={url} onChangeText={setUrl} placeholder="https://maps.app.goo.gl/..." autoCapitalize="none" autoCorrect={false} keyboardType="url" maxLength={500}
           hint="In Google Maps, hold your finger on the exact door, then Share and Copy." />
         {error ? <T accessibilityRole="alert" style={{ color: C.red }}>{error}</T> : null}
         <Button kind="loud" label="Save location" onPress={addPin} />
@@ -77,7 +82,7 @@ export function Setup() {
         {copied ? <T accessibilityLiveRegion="polite" style={{ color: C.yellow }}>{copied === 'failed' ? "Couldn't copy. Type the code by hand." : `Copied ${copied}`}</T> : null}
       </Section>
 
-      <Section title="Connections">
+      <Section title="App connections">
         <T>None are live yet.</T>
         {PLANNED.map(([name, note]) => (
           <View key={name}>
